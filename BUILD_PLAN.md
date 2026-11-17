@@ -1962,3 +1962,23 @@ happens on a different lead.
 **Real consequence for the user**: this customer needs a different
 contact route (WhatsApp or similar) outside the tool — not something
 LSA Companion can route around, since the block is upstream at Google.
+
+## Production token confirmed to survive past the 7-day cap — 2026-11-17
+
+The open question from the 2026-11-09 Production-migration entry is
+resolved. The refresh token issued that day (after moving the OAuth
+consent screen to Production status) is now 8 days old — past the
+old Testing-mode 7-day expiry — and the pipeline is still healthy.
+
+Checked directly against `pipeline_health_status` via the Supabase
+REST API (same method as before: `scripts/.env` for `SUPABASE_URL`
+and `SUPABASE_SERVICE_ROLE_KEY`, querying
+`/rest/v1/pipeline_health_status?select=is_healthy,detail,checked_at&order=checked_at.desc&limit=5`).
+Current time at check: 2026-11-17T17:30:28 UTC. Last 5 checks (every
+10 minutes, back to 16:50 UTC) all show `is_healthy: true`, with
+`detail` confirming `sync-business` had run 0-5 minutes prior each
+time — i.e. the cron pipeline is syncing normally on a token that's
+outlived the old Testing cap by a full day.
+
+**Conclusion**: the Production fix from 2026-11-09 was the real fix,
+not a temporary patch — no third rotation needed. Closing this out.
