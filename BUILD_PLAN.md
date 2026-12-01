@@ -1982,3 +1982,34 @@ outlived the old Testing cap by a full day.
 
 **Conclusion**: the Production fix from 2026-11-09 was the real fix,
 not a temporary patch — no third rotation needed. Closing this out.
+
+## One-tap lead outcomes + daily recap — built 2026-12-01 (NOT yet deployed)
+
+Owner approval #14 (QP Operations, 30 Nov 2026), plan item 66. Built by the Nyansa agent on a
+branch; nothing is deployed or migrated yet.
+
+**Why**: live counts on 1 Dec 2026 showed the existing tags barely used (2 of 220 leads tagged
+Booked locally, 0 marked completed). Causes found in the dashboard code: "Mark job completed" only
+shows for the 4 leads Google marks BOOKED (all 4 archived); the Booked/Completed tabs hide archived
+leads; 181 of 220 leads are archived; there was no Won/Lost/Spam.
+
+**Built**:
+- `migrations/2026-12-01_lead_outcomes_and_daily_recap.sql`: `leads.outcome` (won / lost /
+  needs_follow_up / spam), `leads.outcome_set_at`, `businesses.last_recap_sent_on`, two cron jobs
+  (07:00 and 08:00 UTC; the function sends only in the 08:00 London hour, once a day). Rollback is
+  in the file header.
+- `supabase/functions/send-daily-recap`: count-only email to `alert_email` (no names, phones or
+  message text). `{business_id, force: true}` sends immediately for the one test send. Optional
+  secret `DASHBOARD_URL` adds a link (hosting is still an open blocker, so none is hard-coded).
+- Dashboard (`site/dashboard.html` and `docs/index.html`, kept identical): four outcome buttons in
+  lead detail (tap again to clear), an outcome badge, and Won / Lost / Follow up / Spam tabs that
+  include archived leads so tagged leads stay visible. Existing Booked/Declined (local) buttons
+  unchanged.
+
+**Verified here**: dashboard script passes `node --check`; both dashboard copies identical; London
+08:00 hour logic checked for winter and summer dates. **Not verified** (no write access to the live
+project): the migration, the function (no Deno here) and the buttons writing to the database.
+
+**To release (owner or someone with project access)**: run the migration; deploy
+`send-daily-recap`; call it once with `force: true` and check the email; then leave the cron on.
+Undo: see the migration header.

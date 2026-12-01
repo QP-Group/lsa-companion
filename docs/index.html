@@ -376,6 +376,11 @@ const TABS = [
   { key: 'declined', label: 'Declined', match: l => (l.lead_status === 'DECLINED' || l.lead_status === 'CONSUMER_DECLINED') && !l.archived },
   { key: 'expired', label: 'Expired', match: l => l.lead_status === 'EXPIRED' && !l.archived },
   { key: 'archived', label: 'Archived', match: l => l.archived },
+  // Outcome tabs deliberately include archived leads, so a tagged lead stays visible after archiving.
+  { key: 'won', label: 'Won', match: l => l.outcome === 'won' },
+  { key: 'lost', label: 'Lost', match: l => l.outcome === 'lost' },
+  { key: 'needs_follow_up', label: 'Follow up', match: l => l.outcome === 'needs_follow_up' },
+  { key: 'spam', label: 'Spam', match: l => l.outcome === 'spam' },
   { key: 'all', label: 'All', match: l => !l.archived },
 ];
 
@@ -528,6 +533,7 @@ function render() {
     const badges = [];
     if (isMissedCall(l)) badges.push('<span class="badge missed">MISSED</span>');
     if (isFlagged(l)) badges.push('<span class="badge flagged">FLAGGED</span>');
+    if (l.outcome) badges.push(`<span class="badge job-date">${OUTCOME_LABELS[l.outcome]}</span>`);
     if (l.booked_job_date) badges.push(`<span class="badge job-date">Job: ${formatDate(l.booked_job_date)}</span>`);
     const checkbox = selectMode
       ? `<input type="checkbox" class="chat-item-checkbox" ${selectedIds.has(l.id) ? 'checked' : ''} onclick="event.stopPropagation(); toggleLeadSelection('${l.id}')">`
@@ -604,6 +610,20 @@ async function toggleResponded(id, current) {
 
 async function saveNote(id, value) {
   await _db.from('leads').update({ notes: value }).eq('id', id);
+}
+
+const OUTCOME_LABELS = { won: 'Won', lost: 'Lost', needs_follow_up: 'Follow up', spam: 'Spam' };
+
+// One-tap outcome. Tapping the current outcome again clears it.
+async function setOutcome(id, outcome) {
+  const lead = allLeads.find(l => l.id === id);
+  const next = lead.outcome === outcome ? null : outcome;
+  const stamp = next ? new Date().toISOString() : null;
+  await _db.from('leads').update({ outcome: next, outcome_set_at: stamp }).eq('id', id);
+  lead.outcome = next;
+  lead.outcome_set_at = stamp;
+  openLeadDetail(id);
+  render();
 }
 
 async function setLocalStatus(id, status) {
@@ -785,6 +805,7 @@ async function openLeadDetail(id) {
     </div>
     <div class="actions">
       <button class="action-btn primary" onclick="toggleResponded('${lead.id}', ${lead.responded})">${lead.responded ? 'Mark unresponded' : 'Mark responded'}</button>
+      ${['won','lost','needs_follow_up','spam'].map(o => `<button class="action-btn${lead.outcome === o ? ' primary' : ''}" onclick="setOutcome('${lead.id}', '${o}')">${OUTCOME_LABELS[o]}</button>`).join('')}
       <button class="action-btn" onclick="setLocalStatus('${lead.id}', 'Booked')">Mark Booked (local)</button>
       <button class="action-btn" onclick="setLocalStatus('${lead.id}', 'Declined')">Mark Declined (local)</button>
       ${lead.lead_status === 'BOOKED' ? `<button class="action-btn" onclick="toggleJobCompleted('${lead.id}')">${lead.job_completed_locally ? 'Unmark completed' : 'Mark job completed'}</button>` : ''}
