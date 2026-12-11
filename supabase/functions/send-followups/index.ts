@@ -5,6 +5,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { getAccessToken } from '../_shared/google-ads.ts'
+import { recordReplyAttempt } from '../_shared/reply-attempts.ts'
 
 const FOLLOWUP_DELAY_HOURS = 24
 const FINAL_FOLLOWUP_DELAY_HOURS = 72 // day 3: the last message, then we stop
@@ -80,7 +81,7 @@ Deno.serve(async (req) => {
     // instead, see chat-cards). 1st: 24h after the lead. 2nd and last: day 3.
     const base = () => supabase
       .from('leads')
-      .select('id, google_lead_id, auto_reply_sent_at, follow_up_sent')
+      .select('id, google_lead_id, google_created_at, auto_reply_sent_at, follow_up_sent')
       .eq('business_id', business_id)
       .eq('lead_type', 'MESSAGE')
       .eq('responded', false)
@@ -129,6 +130,7 @@ Deno.serve(async (req) => {
       const isFinal = lead.follow_up_sent === true
       const text = isFinal ? FINAL_FOLLOWUP_TEMPLATE : FOLLOWUP_TEMPLATE(lead.id)
       const result = await sendConversation(customerId, leadResourceName, text, accessToken)
+      await recordReplyAttempt(supabase, { business_id, lead_id: lead.id, lead_type: 'MESSAGE', lead_created_at: lead.google_created_at, sender: 'send-followups', ok: result.ok, detail: result.detail })
       if (result.ok) {
         await supabase.from('leads').update(isFinal ? { follow_up_2_sent: true } : { follow_up_sent: true }).eq('id', lead.id)
         followedUpWith++

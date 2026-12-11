@@ -21,6 +21,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { getAccessToken } from '../_shared/google-ads.ts'
+import { recordReplyAttempt } from '../_shared/reply-attempts.ts'
 
 const MAX_LEAD_AGE_HOURS = 24
 const BUSINESS_TIMEZONE = 'Europe/London' // see note above — hardcoded until a real per-business field exists
@@ -117,7 +118,7 @@ Deno.serve(async (req) => {
     const cutoff = new Date(Date.now() - MAX_LEAD_AGE_HOURS * 3600_000).toISOString()
     const { data: candidates } = await supabase
       .from('leads')
-      .select('id, google_lead_id')
+      .select('id, google_lead_id, google_created_at')
       .eq('business_id', business_id)
       .eq('lead_type', 'MESSAGE')
       .eq('lead_status', 'NEW')
@@ -145,6 +146,7 @@ Deno.serve(async (req) => {
       const text = generateReply(business, lead.id)
       lastText = text
       const result = await sendConversation(customerId, leadResourceName, text, accessToken)
+      await recordReplyAttempt(supabase, { business_id, lead_id: lead.id, lead_type: 'MESSAGE', lead_created_at: lead.google_created_at, sender: 'auto-reply', ok: result.ok, detail: result.detail })
       if (result.ok) {
         await supabase
           .from('leads')

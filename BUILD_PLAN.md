@@ -2013,3 +2013,30 @@ project): the migration, the function (no Deno here) and the buttons writing to 
 **To release (owner or someone with project access)**: run the migration; deploy
 `send-daily-recap`; call it once with `force: true` and check the email; then leave the cron on.
 Undo: see the migration header.
+
+## Reply-attempt log + "Google will not accept replies" label — built 2026-12-11 (NOT yet deployed)
+
+Owner approval #12 (QP Operations, 30 Nov 2026), plan item 67. Built by the Aya agent on branch
+`claude/reply-attempts-item67`; nothing is migrated or deployed.
+
+**Why**: a reply to a 6-day-old call-originated lead failed with Google INTERNAL_ERROR on 9 Nov, and
+failed sends were never stored, so refusals could not be counted. (Live check 11 Dec: 229 leads, 136
+phone-call leads, none of which has a stored send result; `leads.auto_reply_sent` only records successes.)
+
+**Built**:
+- `migrations/2026-12-11_reply_attempts.sql`: table `reply_attempts` (lead id, lead type, lead age in hours at
+  send, sender function, ok/refused, Google error code; no message text, no phone) with owner read-only RLS,
+  and view `lead_reply_status` (most recent attempt per lead). Rollback in the file header.
+- `supabase/functions/_shared/reply-attempts.ts`: `recordReplyAttempt` (never throws) and `googleErrorCode`.
+- Wired into all five senders: `send-reply`, `auto-reply`, `send-followups`, `missed-call-handler`, `chat-reply`.
+  No change to message wording, timing or retry behaviour.
+- Dashboard (`site/dashboard.html` = `docs/index.html`): list badge and a warning banner in lead detail when a
+  lead's latest attempt was refused. If the view does not exist yet, no labels appear (no error).
+
+**Verified here**: dashboard script passes `node --check`; both dashboard copies identical. **Not verified**:
+migration, functions (no Deno or write access here) and the live behaviour.
+
+**To release (owner or someone with project access)**: run the migration; deploy the five functions;
+send one live test reply to a fresh Vertex test lead and check a `reply_attempts` row appears. After ~2 weeks,
+count refused vs ok by `lead_type` and `lead_age_hours` (the measurement item 67 asked for).
+Undo: see the migration header; redeploy the previous functions.
