@@ -352,6 +352,7 @@ function toggleTheme() {
 applyTheme(localStorage.getItem('lsa-theme') || 'dark');
 
 let allLeads = [];
+let replyRefused = new Set(); // lead ids whose most recent Google reply attempt was refused (reply_attempts, approval #12)
 let business = null;
 let avgCostPerLead = 0;
 let currentTab = 'new';
@@ -414,6 +415,11 @@ async function init() {
 async function loadLeads() {
   const { data } = await _db.from('leads').select('*').eq('business_id', business.id).order('google_created_at', { ascending: false });
   allLeads = data || [];
+  // Missing table/view (migration not run yet) or a read error just means no labels.
+  try {
+    const { data: rs } = await _db.from('lead_reply_status').select('lead_id').eq('business_id', business.id).eq('last_result', 'refused');
+    replyRefused = new Set((rs || []).map(r => r.lead_id));
+  } catch (e) { replyRefused = new Set(); }
 }
 
 async function loadCostEstimate() {
@@ -534,6 +540,7 @@ function render() {
     if (isMissedCall(l)) badges.push('<span class="badge missed">MISSED</span>');
     if (isFlagged(l)) badges.push('<span class="badge flagged">FLAGGED</span>');
     if (l.outcome) badges.push(`<span class="badge job-date">${OUTCOME_LABELS[l.outcome]}</span>`);
+    if (replyRefused.has(l.id)) badges.push(`<span class="badge" title="Google refused the last reply sent to this customer">Google will not accept replies</span>`);
     if (l.booked_job_date) badges.push(`<span class="badge job-date">Job: ${formatDate(l.booked_job_date)}</span>`);
     const checkbox = selectMode
       ? `<input type="checkbox" class="chat-item-checkbox" ${selectedIds.has(l.id) ? 'checked' : ''} onclick="event.stopPropagation(); toggleLeadSelection('${l.id}')">`
@@ -770,6 +777,7 @@ async function openLeadDetail(id) {
     </div>
     ${dupeHtml}
     ${staleHtml}
+    ${replyRefused.has(lead.id) ? '<div class="banner warn">${ICONS.warning} Google will not accept replies to this customer (the last attempt was refused). Contact them another way, for example by phone or WhatsApp.</div>' : ''}
     <div class="thread" id="thread">${threadHtml}</div>
     <div class="compose-status" id="compose-status"></div>
     <div class="compose-bar">

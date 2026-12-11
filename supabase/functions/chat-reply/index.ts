@@ -13,6 +13,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { getAccessToken } from '../_shared/google-ads.ts'
+import { recordReplyAttempt } from '../_shared/reply-attempts.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -46,7 +47,7 @@ Deno.serve(async (req) => {
     const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
     const { data: lead } = await supabase
       .from('leads')
-      .select('id, business_id, google_lead_id, lead_type')
+      .select('id, business_id, google_lead_id, lead_type, google_created_at')
       .eq('id', leadId)
       .single()
     if (!lead) return jsonResponse({ error: 'lead not found' }, 404)
@@ -82,6 +83,7 @@ Deno.serve(async (req) => {
     const detail = await response.json().catch(() => ({}))
     // Google answers HTTP 200 even when the append failed; the real result is per item.
     const partialFailure = (detail as any)?.responses?.[0]?.partialFailureError
+    await recordReplyAttempt(supabase, { business_id: lead.business_id, lead_id: lead.id, lead_type: lead.lead_type, lead_created_at: lead.google_created_at, sender: 'chat-reply', ok: response.ok && !partialFailure, detail })
     if (!response.ok || partialFailure) {
       console.error('chat-reply', JSON.stringify(detail).slice(0, 500))
       return jsonResponse({ ok: false, error: 'Google did not accept the message' }, 502)

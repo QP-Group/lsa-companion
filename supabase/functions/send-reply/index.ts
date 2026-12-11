@@ -20,6 +20,7 @@
 // SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY are auto-injected by Supabase.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { recordReplyAttempt } from '../_shared/reply-attempts.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -61,7 +62,7 @@ Deno.serve(async (req) => {
 
     const { data: lead } = await adminClient
       .from('leads')
-      .select('id, business_id, google_lead_id, lead_type')
+      .select('id, business_id, google_lead_id, lead_type, google_created_at')
       .eq('id', lead_id)
       .single()
     if (!lead) return jsonResponse({ error: 'lead not found' }, 404)
@@ -139,6 +140,7 @@ Deno.serve(async (req) => {
     // an INTERNAL_ERROR buried in the body. Checking appendResponse.ok
     // alone would have silently marked a failed send as successful.
     const partialFailure = appendData?.responses?.[0]?.partialFailureError
+    await recordReplyAttempt(adminClient, { business_id: lead.business_id, lead_id: lead.id, lead_type: lead.lead_type, lead_created_at: lead.google_created_at, sender: 'send-reply', ok: appendResponse.ok && !partialFailure, detail: appendData })
     if (!appendResponse.ok || partialFailure) {
       return jsonResponse({ error: 'Google API call failed', detail: appendData }, 502)
     }

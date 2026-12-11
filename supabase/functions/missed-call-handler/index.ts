@@ -23,6 +23,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { getAccessToken } from '../_shared/google-ads.ts'
+import { recordReplyAttempt } from '../_shared/reply-attempts.ts'
 import { sendEmail } from '../_shared/resend.ts'
 
 const MAX_LEAD_AGE_HOURS = 24
@@ -110,7 +111,7 @@ Deno.serve(async (req) => {
     const cutoff = new Date(Date.now() - MAX_LEAD_AGE_HOURS * 3600_000).toISOString()
     const { data: candidates } = await supabase
       .from('leads')
-      .select('id, google_lead_id, contact_phone')
+      .select('id, google_lead_id, contact_phone, google_created_at')
       .eq('business_id', business_id)
       .eq('lead_type', 'PHONE_CALL')
       .eq('call_duration_millis', 0)
@@ -144,6 +145,7 @@ Deno.serve(async (req) => {
         const text = generateText(business, lead.id)
         lastText = text
         textResult = await sendConversation(customerId, leadResourceName, text, accessToken)
+        await recordReplyAttempt(supabase, { business_id, lead_id: lead.id, lead_type: 'PHONE_CALL', lead_created_at: lead.google_created_at, sender: 'missed-call-handler', ok: textResult.ok, detail: textResult.detail })
       }
       if (!textResult.ok) textFailures.push({ lead_id: lead.google_lead_id, error: textResult.detail })
 
